@@ -76,6 +76,9 @@ export const NodeInfoSchema = z
 
 export type NodeInfo = z.output<typeof NodeInfoSchema>;
 
+/** 服务端/扩展流量账本模式：agent（探针上报）| monthly（按月）| fixed_days（固定天数）| manual（手动周期） */
+export type TrafficCycleMode = "agent" | "monthly" | "fixed_days" | "manual";
+
 /** 展示用模型:扁平化的节点信息 + 实时指标 + 在线标志。 */
 export interface NodeMetrics {
   online: boolean | null;
@@ -99,6 +102,10 @@ export interface NodeMetrics {
   cycleUsed?: number | null;
   cyclePartial?: boolean;
   cycleReason?: string;
+  trafficCycleMode?: TrafficCycleMode | null;
+  trafficCycleStart?: number | null;
+  trafficCycleEnd?: number | null;
+  trafficCalibrated?: boolean;
   uptime: number;
   load1: number;
   load5: number;
@@ -123,7 +130,8 @@ export interface NodeStatus {
 export type MatrixColorTheme =
   | "default"
   | "eva"
-  | "divergence";
+  | "divergence"
+  | "aurora";
 
 /** 方格矩阵开屏动效形式：laser-scan (激光横扫)、digital-rain (数码流雨) */
 export type MatrixBootEffect =
@@ -131,6 +139,19 @@ export type MatrixBootEffect =
   | "digital-rain"
   | "cyber-glitch"
   | "divergence-flux";
+
+/** 站点左上角品牌图标标识 */
+export type SiteBrandIconId =
+  | "sao-radar"
+  | "heartbeat"
+  | "skull"
+  | "broadcast"
+  | "clover"
+  | "ghost-3"
+  | "brand-google-podcasts"
+  | "diaper"
+  | "brand-soundcloud"
+  | "hand-little-finger";
 
 
 /** 用户自定义点阵预设（浏览器本地保存，可导入导出） */
@@ -163,9 +184,10 @@ export interface PingLossThresholds {
 
 export interface PingLossColors {
   zero: string;
-  low: string;
-  medium: string;
-  high: string;
+  loss?: string;
+  low?: string;
+  medium?: string;
+  high?: string;
 }
 
 export interface TrafficSpectrumColors {
@@ -199,6 +221,19 @@ export type OverviewMicroVisualMode = "dynamic" | "static";
 
 export type ServerCardTemplate = "classic" | "layered";
 
+export type MetricColorKey =
+  | "cpu"
+  | "memory"
+  | "disk"
+  | "load"
+  | "swap"
+  | "speedIdle"
+  | "speedLow"
+  | "speedHigh"
+  | "speedMax"
+  | "trafficUp"
+  | "trafficDown";
+
 export interface ThemeSettings {
   [key: string]: unknown;
   defaultAppearance?: "system" | "light" | "dark";
@@ -213,7 +248,10 @@ export interface ThemeSettings {
   pingLatencyColors?: Partial<PingLatencyColors>;
   pingLossThresholds?: Partial<PingLossThresholds>;
   pingLossColors?: Partial<PingLossColors>;
+  /** 发生丢包时是否使用科技斜条纹呈现（云雾抹茶与命运石之门默认开启以维护纯色一体性） */
+  enablePingLossHatch?: boolean;
   trafficSpectrumColors?: Partial<TrafficSpectrumColors>;
+  metricColors?: Partial<Record<MetricColorKey, string>>;
   showHomeOverview?: boolean;
   /** 首页顶部总览左侧小卡片列表（固定 6 个槽位，不多不少） */
   overviewCards?: OverviewCardId[];
@@ -226,8 +264,18 @@ export interface ThemeSettings {
   showGroupTabs?: boolean;
   showRegionBar?: boolean;
   showCardGroup?: boolean;
-  /** 首页右侧集群状态卡片的展示模式：经典上下双层（classic）、机架方格矩阵（nodes）。 */
-  clusterOverviewMode?: "classic" | "nodes";
+  /** 首页右侧集群状态卡片的展示模式：趋势大盘（classic）、方格矩阵（nodes）、点状地图（worldmap-dotted）、轮廓地图（worldmap-outline）；兼容旧值 worldmap。 */
+  clusterOverviewMode?: "classic" | "nodes" | "worldmap" | "worldmap-dotted" | "worldmap-outline";
+  /** 是否允许点击集群状态卡片在两种形态之间 3D 双面翻转（默认开启） */
+  enableClusterFlip?: boolean;
+  /** 3D 双面翻转时的背面展示模式（可任意选择与正面不同的形态） */
+  clusterFlipBackMode?: "classic" | "nodes" | "worldmap" | "worldmap-dotted" | "worldmap-outline";
+  /** 全球地图底图风格（兼容旧配置，现已拆分为独立卡片 worldmap-dotted / worldmap-outline） */
+  worldMapStyle?: "dotted" | "outline";
+  /** 全球地图是否开启主题底图染色（兼容旧字段，优先使用 worldMapTintedModes 按卡片独立控制） */
+  enableWorldMapTint?: boolean;
+  /** 开启主题底图染色的地图卡片列表（"dotted" | "outline" 彼此独立，默认空数组即全中性灰底图） */
+  worldMapTintedModes?: ("dotted" | "outline")[];
   /** 机架方格矩阵配色风格。 */
   matrixColorTheme?: MatrixColorTheme;
   /** 模拟数据填充空闲机位插槽。 */
@@ -242,8 +290,14 @@ export interface ThemeSettings {
   matrixUserPresets?: UserMatrixPreset[];
   homeGroupOrder?: string[];
   enableHomeSort?: boolean;
-  homeSortField?: "default" | "name" | "speed" | "traffic" | "price";
+  homeSortField?: "default" | "name" | "uptime" | "speed" | "traffic" | "price";
   homeSortDirection?: "asc" | "desc";
+  /** 季节限定开关：开启后全站飘落点阵雪花动效。 */
+  enableSeasonalSnow?: boolean;
+  /** 站点左上角品牌图标 */
+  siteBrandIcon?: SiteBrandIconId;
+  /** 深色模式彩色 LOGO 与站点名称开关（默认开启） */
+  enableDarkBrandColor?: boolean;
   showTrafficPageButton?: boolean;
   showTrafficPageForGuests?: boolean;
   showCostSummary?: boolean;

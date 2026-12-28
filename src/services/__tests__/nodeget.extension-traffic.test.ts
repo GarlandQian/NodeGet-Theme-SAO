@@ -17,9 +17,13 @@ describe("NodeGet extension-traffic integration", () => {
   it("reads published combined bytes, including zero, without fabricating directional counters", () => {
     expect(TRAFFIC_KEYS).toContain("metadata_traffic_used");
     expect(readExtensionTrafficPeriod({ ...extension, metadata_traffic_used: "0" }, now)).toEqual({
-      used: 0, start: extension.metadata_traffic_period_start, partial: false, canReadSnapshots: false,
+      used: 0, start: extension.metadata_traffic_period_start, end: extension.metadata_traffic_period_start + 30 * 86_400_000, mode: "monthly", partial: false, canReadSnapshots: false,
     });
     expect(readExtensionTrafficPeriod({ ...extension, metadata_traffic_used: 123_456 }, now)?.used).toBe(123_456);
+    expect(readExtensionTrafficPeriod({ ...extension, metadata_traffic_period: "weekly", metadata_traffic_used: 10 }, now)).toMatchObject({
+      mode: "fixed_days",
+      end: extension.metadata_traffic_period_start + 7 * 86_400_000,
+    });
   });
 
   it("distinguishes saved quota settings from initialized worker data", () => {
@@ -38,6 +42,8 @@ describe("NodeGet extension-traffic integration", () => {
     const expired = readExtensionTrafficPeriod(metadata, start + 30 * 86_400_000);
     expect(expired).toMatchObject({ canReadSnapshots: false, reason: "流量周期已过期，等待重置 Worker 更新" });
     expect(expired).not.toHaveProperty("used");
+    expect(expired).not.toHaveProperty("end");
+    expect(expired).not.toHaveProperty("mode");
     expect(metadata.metadata_traffic_period_start).toBe(start);
   });
 
@@ -89,7 +95,11 @@ describe("NodeGet extension-traffic integration", () => {
       await source.getNodes();
       const latest = await source.latest();
       expect(latest["s~n"]).toMatchObject({
-        online: true, dataStatus: "ready", metrics: { ...expected, cycleUp: null, cycleDown: null },
+        online: true, dataStatus: "ready", metrics: {
+          ...expected, cycleUp: null, cycleDown: null,
+          trafficCycleMode: startKnown && age < 30 * 86_400_000 ? "monthly" : null,
+          trafficCalibrated: false,
+        },
       });
       expect(call.mock.calls.some(([method]) => method === "agent_query_traffic_total" || method === "agent_query_traffic")).toBe(false);
     } finally { source.close(); scheduler.close(); }

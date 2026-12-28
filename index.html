@@ -110,6 +110,19 @@
             }
           }
         } catch {}
+
+        try {
+          const cachedPalette = localStorage.getItem("nodeget-sao:palette");
+          if (cachedPalette) {
+            document.documentElement.dataset.palette = cachedPalette;
+          }
+          const cachedDarkBrandColor = localStorage.getItem("nodeget-sao:dark-brand-color");
+          if (cachedDarkBrandColor === "false") {
+            document.documentElement.dataset.darkBrandColor = "false";
+          } else if (cachedDarkBrandColor === "true") {
+            document.documentElement.dataset.darkBrandColor = "true";
+          }
+        } catch {}
       })();
     </script>
   </head>

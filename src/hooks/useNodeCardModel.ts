@@ -26,7 +26,12 @@ import {
   resolveCustomLossColor,
   trafficUsageColor,
 } from "@/utils/metricTone";
-import { resolveTrafficUsage, trafficTypeLabel, type TrafficDisplay } from "@/utils/traffic";
+import {
+  resolveTrafficCycleDisplay,
+  resolveTrafficUsage,
+  trafficTypeLabel,
+  type TrafficDisplay,
+} from "@/utils/traffic";
 import { resolveOsInfo } from "@/components/ui/OsLogo";
 import {
   hasHomepagePingTaskBinding,
@@ -182,6 +187,7 @@ export function useNodeCardModel(
   }, [isPriceVisible, meta, now, showCardGroup]);
 
   // ping 派生的颜色只在 ping item 或主题 ping 配置变化时才变。
+  // 架构规范：卡片数值文本一律使用中性色 var(--text-secondary)，严禁在文本上应用此颜色；色彩仅由光柱表达。
   const pingModel = useMemo(
     () => ({
       latencyColor: resolveCustomLatencyColor(
@@ -243,12 +249,23 @@ export function useNodeCardModel(
     const trafficColor = trafficUsage.unlimited
       ? "var(--status-success)"
       : trafficUsageColor(trafficUsage.fraction);
+    const trafficCycle = trafficUsage.unlimited
+      ? null
+      : resolveTrafficCycleDisplay(
+          {
+            mode: metrics.trafficCycleMode,
+            cycleStart: metrics.trafficCycleStart,
+            cycleEnd: metrics.trafficCycleEnd,
+          },
+          now,
+        );
     const traffic: TrafficDisplay = {
       fraction: !trafficUsage.unlimited && !hasCycle ? 0 : trafficUsage.fraction,
       color: trafficColor,
       remainingLabel: !trafficUsage.unlimited && !hasCycle ? metrics.cycleReason || "暂无周期数据" : metrics.cyclePartial ? "周期数据不完整" : trafficUsage.unlimited ? "∞" : formatBytes(trafficUsage.remaining),
       detail: !trafficUsage.unlimited && !hasCycle ? `— / ${trafficLimitLabel}` : `${trafficUsedLabel}${metrics.cyclePartial ? " *" : ""} / ${trafficLimitLabel}`,
       typeLabel: `${trafficTypeLabel(meta.traffic_limit_type)}${metrics.cycleReason ? ` · ${metrics.cycleReason}` : metrics.cyclePartial ? " · 周期数据不完整" : ""}`,
+      cycle: trafficCycle,
     };
 
     return {
@@ -272,6 +289,7 @@ export function useNodeCardModel(
     meta,
     metrics,
     metaModel,
+    now,
     pingModel,
     ping,
     pingBuckets,

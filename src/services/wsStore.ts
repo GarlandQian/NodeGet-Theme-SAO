@@ -43,6 +43,7 @@ export interface HomeNodeSummary {
   load1: number;
   load5: number;
   load15: number;
+  uptime: number;
 }
 
 export interface NodeOnlineSummary {
@@ -128,6 +129,10 @@ function emptyMetrics(info: NodeInfo, online: boolean | null): NodeMetrics {
     cycleUp: null,
     cycleDown: null,
     cycleUsed: null,
+    trafficCycleMode: null,
+    trafficCycleStart: null,
+    trafficCycleEnd: null,
+    trafficCalibrated: false,
     uptime: 0,
     load1: 0,
     load5: 0,
@@ -171,6 +176,7 @@ export function mergeNodeStatus(previous: NodeMetrics, status?: NodeStatus): Nod
     return {
       ...previous, online, dataStatus,
       cycleUp: null, cycleDown: null, cycleUsed: null, cyclePartial: false, cycleReason: undefined,
+      trafficCycleMode: null, trafficCycleStart: null, trafficCycleEnd: null, trafficCalibrated: false,
     };
   }
   return {
@@ -203,6 +209,10 @@ function shallowEqualMetrics(a: NodeMetrics, b: NodeMetrics) {
     a.cycleUsed === b.cycleUsed &&
     a.cyclePartial === b.cyclePartial &&
     a.cycleReason === b.cycleReason &&
+    a.trafficCycleMode === b.trafficCycleMode &&
+    a.trafficCycleStart === b.trafficCycleStart &&
+    a.trafficCycleEnd === b.trafficCycleEnd &&
+    a.trafficCalibrated === b.trafficCalibrated &&
     a.uptime === b.uptime &&
     a.load1 === b.load1 &&
     a.load5 === b.load5 &&
@@ -1062,6 +1072,7 @@ export function getHomeNodeSummariesSnapshot(): HomeNodeSummary[] {
         load1: metrics?.online === false ? 0 : metrics?.load1 ?? 0,
         load5: metrics?.online === false ? 0 : metrics?.load5 ?? 0,
         load15: metrics?.online === false ? 0 : metrics?.load15 ?? 0,
+        uptime: metrics?.online === false ? 0 : metrics?.uptime ?? 0,
       };
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
@@ -1096,7 +1107,8 @@ export function getHomeNodeSummariesSnapshot(): HomeNodeSummary[] {
         prev.process === item.process &&
         prev.load1 === item.load1 &&
         prev.load5 === item.load5 &&
-        prev.load15 === item.load15
+        prev.load15 === item.load15 &&
+        prev.uptime === item.uptime
       );
     })
   ) {

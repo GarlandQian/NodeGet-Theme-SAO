@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pingChartStatusMessage, summarizePingRecords } from "@/components/instance/PingChart";
+import {
+  pingChartStatusMessage,
+  resolvePingChartPointValue,
+  summarizePingRecords,
+} from "@/components/instance/PingChart";
 import type { PingRecord } from "@/types/models";
 import { HttpRequestError } from "@/services/requestErrors";
 
@@ -59,5 +63,34 @@ describe("Ping chart data status", () => {
       .toBe("没有权限读取历史数据；显示上次数据");
     expect(pingChartStatusMessage(undefined, true, new HttpRequestError("hidden", 404, "task_query")))
       .toBe("暂无 Ping 数据或尚未配置任务");
+  });
+});
+
+describe("resolvePingChartPointValue", () => {
+  it("breaks on timeouts and partial loss when connectNulls is off", () => {
+    expect(
+      resolvePingChartPointValue(
+        { value: -1, loss: 100 },
+        { connectNulls: false, breakOnPartialLoss: true },
+      ),
+    ).toBeNull();
+    expect(
+      resolvePingChartPointValue(
+        { value: 180, loss: 25 },
+        { connectNulls: false, breakOnPartialLoss: true },
+      ),
+    ).toBeNull();
+    expect(
+      resolvePingChartPointValue(
+        { value: 180, loss: 25 },
+        { connectNulls: true, breakOnPartialLoss: true },
+      ),
+    ).toBe(180);
+    expect(
+      resolvePingChartPointValue(
+        { value: 180, loss: 2.1 },
+        { connectNulls: false, breakOnPartialLoss: false },
+      ),
+    ).toBe(180);
   });
 });

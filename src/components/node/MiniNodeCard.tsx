@@ -1,5 +1,5 @@
 import { NodeUnavailable } from "./NodeUnavailable";
-import { memo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -17,9 +17,10 @@ import { OsLogo } from "@/components/ui/OsLogo";
 import { IpStackBadges } from "./IpStackBadges";
 import { NodeTodayTrafficPopover } from "./NodeTodayTrafficPopover";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
+import { resolveTouchBucketIndex, TOUCH_BUCKET_HOLD_MS } from "./touchBucketPick";
 import { useNodeCardModel } from "@/hooks/useNodeCardModel";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
-import { speedRateColor } from "@/utils/metricTone";
+import { speedRateTextColor } from "@/utils/metricTone";
 import { supportsFineHover } from "@/utils/mediaQuery";
 import {
   healthBarSlotModel,
@@ -155,6 +156,7 @@ function MiniVitals({
   node: MiniNode;
   loadFraction: number;
 }) {
+  const { metricColors } = useThemeSettings();
   return (
     <div className="mini-node-vitals">
       <MiniMetricBar
@@ -163,7 +165,7 @@ function MiniVitals({
         valueText={node.cpuPct.toFixed(node.cpuPct >= 10 ? 0 : 1)}
         unit="%"
         fraction={node.cpuPct / 100}
-        paint="var(--progress-cpu)"
+        paint={metricColors.cpu}
       />
       <MiniMetricBar
         icon={<MemoryStick size={12} strokeWidth={2} />}
@@ -171,7 +173,7 @@ function MiniVitals({
         valueText={node.ramPct.toFixed(node.ramPct >= 10 ? 0 : 1)}
         unit="%"
         fraction={node.ramPct / 100}
-        paint="var(--progress-memory)"
+        paint={metricColors.memory}
       />
       <MiniMetricBar
         icon={<HardDrive size={12} strokeWidth={2} />}
@@ -179,14 +181,14 @@ function MiniVitals({
         valueText={node.diskPct.toFixed(node.diskPct >= 10 ? 0 : 1)}
         unit="%"
         fraction={node.diskPct / 100}
-        paint="var(--progress-disk)"
+        paint={metricColors.disk}
       />
       <MiniMetricBar
         icon={<Gauge size={12} strokeWidth={2} />}
         label="负载"
         valueText={node.load1.toFixed(2)}
         fraction={loadFraction}
-        paint="var(--progress-load)"
+        paint={metricColors.load}
       />
     </div>
   );
@@ -208,12 +210,11 @@ function MiniFlowRow({
   return (
     <span
       className="mini-node-flow-row"
-      style={color ? { color } : undefined}
       title={title}
       aria-label={`${title} ${value}${unit ?? ""}`}
     >
       <span className="mini-node-flow-arrow">{icon}</span>
-      <strong className="tabular">
+      <strong className="tabular" style={color ? { color } : undefined}>
         {value}
         {unit && <small>{unit}</small>}
       </strong>
@@ -226,11 +227,16 @@ function MiniFlow({
   node,
   upRate,
   downRate,
+  trafficSummary,
 }: {
   node: MiniNode;
   upRate: ByteRateDisplay;
   downRate: ByteRateDisplay;
+  trafficSummary?: string | null;
 }) {
+  const { metricColors } = useThemeSettings();
+  const upTitle = trafficSummary ? `周期上行 · ${trafficSummary}` : "累计上行";
+  const downTitle = trafficSummary ? `周期下行 · ${trafficSummary}` : "累计下行";
   return (
     <div className="mini-node-flow">
       <div className="mini-node-flow-group" aria-label="实时网速">
@@ -238,27 +244,29 @@ function MiniFlow({
           icon={<ArrowUp size={12} strokeWidth={2.4} />}
           value={upRate.value}
           unit={upRate.unit}
-          color={speedRateColor(upRate.unit)}
+          color={speedRateTextColor(upRate.unit, metricColors)}
           title="实时上行"
         />
         <MiniFlowRow
           icon={<ArrowDown size={12} strokeWidth={2.4} />}
           value={downRate.value}
           unit={downRate.unit}
-          color={speedRateColor(downRate.unit)}
+          color={speedRateTextColor(downRate.unit, metricColors)}
           title="实时下行"
         />
       </div>
-      <div className="mini-node-flow-group" aria-label="累计流量">
+      <div className="mini-node-flow-group" aria-label={trafficSummary ? "周期流量" : "累计流量"}>
         <MiniFlowRow
           icon={<ArrowUp size={12} strokeWidth={2.2} />}
           value={formatBytes(node.trafficUp)}
-          title="累计上行"
+          color="var(--text-primary)"
+          title={upTitle}
         />
         <MiniFlowRow
           icon={<ArrowDown size={12} strokeWidth={2.2} />}
           value={formatBytes(node.trafficDown)}
-          title="累计下行"
+          color="var(--text-primary)"
+          title={downTitle}
         />
       </div>
     </div>
@@ -274,8 +282,29 @@ function MiniHealthBars({
 }) {
   const width = Math.max(1, buckets.length * 4 - 1);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const touchHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredBucket = hoveredIndex == null ? null : (buckets[hoveredIndex] ?? null);
   const tooltip = hoveredBucket ? formatHealthBucketTooltip(hoveredBucket, kind) : null;
+
+  useEffect(
+    () => () => {
+      if (touchHoldTimerRef.current != null) clearTimeout(touchHoldTimerRef.current);
+    },
+    [],
+  );
+
+  const pickIndex = (clientX: number, rect: DOMRect) =>
+    setHoveredIndex(resolveTouchBucketIndex(clientX, rect, buckets.length));
+
+  /** 触屏：按下就选中，抬手后再留一会儿（口径见 `touchBucketPick`）。 */
+  const handleTouchPick = (clientX: number, rect: DOMRect) => {
+    pickIndex(clientX, rect);
+    if (touchHoldTimerRef.current != null) clearTimeout(touchHoldTimerRef.current);
+    touchHoldTimerRef.current = setTimeout(() => {
+      touchHoldTimerRef.current = null;
+      setHoveredIndex(null);
+    }, TOUCH_BUCKET_HOLD_MS);
+  };
 
   return (
     <div className="mini-health-chart-wrap">
@@ -284,17 +313,32 @@ function MiniHealthBars({
         viewBox={`0 0 ${width} 16`}
         preserveAspectRatio="none"
         aria-hidden
+        onPointerDown={(event) => {
+          if (supportsFineHover(event.pointerType)) return;
+          handleTouchPick(event.clientX, event.currentTarget.getBoundingClientRect());
+        }}
         onPointerMove={(event) => {
           if (!supportsFineHover(event.pointerType)) {
-            setHoveredIndex(null);
+            // 手指按着才跟随；触屏没有悬停，抬着手划过来不该动它。
+            if (event.buttons !== 0) {
+              handleTouchPick(event.clientX, event.currentTarget.getBoundingClientRect());
+            }
             return;
           }
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (rect.width <= 0 || buckets.length === 0) return;
-          const ratio = (event.clientX - rect.left) / rect.width;
-          setHoveredIndex(Math.max(0, Math.min(buckets.length - 1, Math.floor(ratio * buckets.length))));
+          pickIndex(event.clientX, event.currentTarget.getBoundingClientRect());
         }}
-        onPointerLeave={() => setHoveredIndex(null)}
+        onPointerCancel={() => {
+          if (touchHoldTimerRef.current != null) {
+            clearTimeout(touchHoldTimerRef.current);
+            touchHoldTimerRef.current = null;
+          }
+          setHoveredIndex(null);
+        }}
+        onPointerLeave={() => {
+          // 触屏那份有自己的收尾计时，别被这里抢先清掉。
+          if (touchHoldTimerRef.current != null) return;
+          setHoveredIndex(null);
+        }}
       >
         {buckets.map((bucket, index) => {
           const slot = healthBarSlotModel(bucket, kind);
@@ -304,6 +348,7 @@ function MiniHealthBars({
             <rect
               key={bucket.index}
               className="mini-health-bar"
+              data-selected={hoveredIndex === index ? "true" : undefined}
               x={index * 4}
               y={16 - barHeight}
               width="3"
@@ -324,16 +369,12 @@ function MiniHealthBars({
 const MiniHealth = memo(function MiniHealth({
   ping,
   pingBuckets,
-  latencyColor,
-  lossColor,
   hasRealHomepagePingBinding,
   pingLoading,
   pingError,
 }: {
   ping: PingOverviewItem;
   pingBuckets: PingOverviewBucket[];
-  latencyColor: string;
-  lossColor: string;
   hasRealHomepagePingBinding: boolean;
   pingLoading: boolean;
   pingError: boolean;
@@ -362,7 +403,8 @@ const MiniHealth = memo(function MiniHealth({
             延迟
             <PingDataNotice issue={ping.dataIssue} />
           </span>
-          <strong className="mini-node-health-value tabular" style={{ color: latencyColor }}>
+          {/* 架构设计规范：网络延迟与丢包数值文本严格统一使用中性次级色（var(--text-secondary)），与左侧标签保持一致。状态与严重度完全由下方的光柱表达，严禁在数值文本上染色。 */}
+          <strong className="mini-node-health-value tabular">
             {ping.lastValue != null ? (
               <>
                 {Math.round(ping.lastValue)}
@@ -381,7 +423,7 @@ const MiniHealth = memo(function MiniHealth({
             <Unplug size={12} strokeWidth={2} />
             丢包
           </span>
-          <strong className="mini-node-health-value tabular" style={{ color: lossColor }}>
+          <strong className="mini-node-health-value tabular">
             {ping.loss != null ? (
               <>
                 {ping.loss.toFixed(1)}
@@ -420,12 +462,11 @@ export const MiniNodeCard = memo(function MiniNodeCard({
 
   const {
     node,
+    traffic,
     ping,
     pingBuckets,
     footerTags,
     renewalPrice,
-    latencyColor,
-    lossColor,
     loadFraction,
     upRate,
     downRate,
@@ -451,14 +492,17 @@ export const MiniNodeCard = memo(function MiniNodeCard({
           />
           <MiniChips tags={footerTags} renewalPrice={renewalPrice} ipv4={node.ipv4} ipv6={node.ipv6} />
           <MiniVitals node={node} loadFraction={loadFraction} />
-          <MiniFlow node={node} upRate={upRate} downRate={downRate} />
+          <MiniFlow
+            node={node}
+            upRate={upRate}
+            downRate={downRate}
+            trafficSummary={traffic.cycle?.summary ?? null}
+          />
         </div>
         <div className="server-card-layered-bottom">
           <MiniHealth
             ping={ping}
             pingBuckets={pingBuckets}
-            latencyColor={latencyColor}
-            lossColor={lossColor}
             hasRealHomepagePingBinding={hasRealHomepagePingBinding}
             pingLoading={pingLoading}
             pingError={pingError}
@@ -480,12 +524,15 @@ export const MiniNodeCard = memo(function MiniNodeCard({
       />
       <MiniChips tags={footerTags} renewalPrice={renewalPrice} ipv4={node.ipv4} ipv6={node.ipv6} />
       <MiniVitals node={node} loadFraction={loadFraction} />
-      <MiniFlow node={node} upRate={upRate} downRate={downRate} />
+      <MiniFlow
+        node={node}
+        upRate={upRate}
+        downRate={downRate}
+        trafficSummary={traffic.cycle?.summary ?? null}
+      />
       <MiniHealth
         ping={ping}
         pingBuckets={pingBuckets}
-        latencyColor={latencyColor}
-        lossColor={lossColor}
         hasRealHomepagePingBinding={hasRealHomepagePingBinding}
         pingLoading={pingLoading}
         pingError={pingError}

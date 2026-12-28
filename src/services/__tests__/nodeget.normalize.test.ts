@@ -16,6 +16,7 @@ describe("NodeGet presentation conversion", () => {
       cpuPct: 25, ramUsed: 30, ramTotal: 100, ramPct: 30, swapUsed: 5, swapTotal: 10,
       diskUsed: 150, diskTotal: 200, diskPct: 75, netUp: 120, netDown: 240,
       trafficUp: 0, trafficDown: 500, cycleUp: null, cycleDown: null, cycleUsed: null,
+      trafficCycleMode: null, trafficCycleStart: null, trafficCycleEnd: null, trafficCalibrated: false,
       load1: 1, load5: 2, load15: 3, uptime: 100, process: 20,
       connectionsTcp: 7, connectionsUdp: 4, updatedAt: 1_800_000_000_000,
     });

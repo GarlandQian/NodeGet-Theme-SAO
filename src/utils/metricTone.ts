@@ -11,7 +11,6 @@ import {
   DEFAULT_PING_LATENCY_COLORS,
   DEFAULT_PING_LATENCY_THRESHOLDS,
   DEFAULT_PING_LOSS_COLORS,
-  DEFAULT_PING_LOSS_THRESHOLDS,
   DEFAULT_TRAFFIC_SPECTRUM_COLORS,
 } from "@/utils/themeSettings";
 
@@ -88,6 +87,20 @@ export function trafficUsageColor(fraction: number | null | undefined): string {
 
   const t = clamp((f - 0.78) / 0.22, 0, 1);
   return toHsl(40 - 34 * t, 82 + 4 * t, 52 - 6 * t);
+}
+
+/** 列表配额百分比文本的克制语义色（零硬编码，常规态中性，≥70% 警示，≥90% 危急）。 */
+export function trafficUsageTextColor(
+  fraction: number | null | undefined,
+  unlimited = false,
+): string {
+  if (unlimited || fraction == null || !Number.isFinite(fraction) || fraction < 0.7) {
+    return "var(--text-secondary)";
+  }
+  if (fraction < 0.9) {
+    return "var(--card-tone-warning)";
+  }
+  return "var(--card-tone-danger)";
 }
 
 // 按条上绝对位置在 OKLCH 中插值；紧凑卡的 CSS 光谱镜像同一组色标。
@@ -190,12 +203,34 @@ const SPEED_RATE_COLOR: Record<string, string> = {
   "PB/s": "var(--speed-max)",
 };
 
-export function speedRateColor(unit: string): string {
+type SpeedMetricColors = Partial<
+  Record<"speedIdle" | "speedLow" | "speedHigh" | "speedMax", string>
+>;
+
+export function speedRateColor(unit: string, metricColors?: SpeedMetricColors): string {
+  if (metricColors) {
+    if (unit === "B/s" && metricColors.speedIdle) return metricColors.speedIdle;
+    if (unit === "KB/s" && metricColors.speedLow) return metricColors.speedLow;
+    if (unit === "MB/s" && metricColors.speedHigh) return metricColors.speedHigh;
+    if ((unit === "GB/s" || unit === "TB/s" || unit === "PB/s") && metricColors.speedMax) {
+      return metricColors.speedMax;
+    }
+  }
   return SPEED_RATE_COLOR[unit] ?? "var(--text-tertiary)";
 }
 
-export function speedRateColorFromBytes(bytesPerSec: number): string {
-  return speedRateColor(formatByteRate(bytesPerSec).unit);
+export function speedRateColorFromBytes(
+  bytesPerSec: number,
+  metricColors?: SpeedMetricColors,
+): string {
+  return speedRateColor(formatByteRate(bytesPerSec).unit, metricColors);
+}
+
+/** 实时速率文本的低彩度墨水派生色：与 --text-primary 按 --card-ink-mix 混色，确保任意主题与自定义配色均满足 WCAG AA ≥ 4.5:1。 */
+export function speedRateTextColor(unit: string, metricColors?: SpeedMetricColors): string {
+  const raw = speedRateColor(unit, metricColors);
+  if (raw === "var(--text-tertiary)") return raw;
+  return `color-mix(in srgb, ${raw} var(--card-ink-mix, 38%), var(--text-primary))`;
 }
 
 export function resolveCustomLossColor(
@@ -206,12 +241,23 @@ export function resolveCustomLossColor(
   if (pct == null || !Number.isFinite(pct) || pct < 0) {
     return "var(--text-tertiary)";
   }
-  const t = thresholds ?? DEFAULT_PING_LOSS_THRESHOLDS;
   const c = colors ?? DEFAULT_PING_LOSS_COLORS;
   if (pct === 0) return c.zero;
-  if (pct <= t.low) return c.low;
-  if (pct <= t.medium) return c.medium;
-  return c.high;
+  if (c.loss) return c.loss;
+  // 兼容未提供 loss 的旧阈值测试或配置对象
+  if (thresholds && c.low && c.medium && c.high && (c.low !== c.high || c.medium !== c.high)) {
+    if (pct <= thresholds.low) return c.low;
+    if (pct <= thresholds.medium) return c.medium;
+    return c.high;
+  }
+  return (
+    c.loss ??
+    c.low ??
+    c.high ??
+    DEFAULT_PING_LOSS_COLORS.loss ??
+    DEFAULT_PING_LOSS_COLORS.high ??
+    "#ef4444"
+  );
 }
 
 export function lossHeatColor(pct: number | null | undefined): string {

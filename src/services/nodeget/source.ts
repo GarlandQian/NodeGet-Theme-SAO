@@ -184,6 +184,10 @@ export class NodeGetSource {
         }
         metrics.cyclePartial = cycleAvailable && Boolean(cyclePartial);
         metrics.cycleReason = cycleReason;
+        metrics.trafficCycleMode = extension?.mode ?? null;
+        metrics.trafficCycleStart = extension?.end ? extension.start : null;
+        metrics.trafficCycleEnd = extension?.end ?? null;
+        metrics.trafficCalibrated = false;
         return [key, {
           online: now - time < 30_000 && time < now + 300_000,
           dataStatus: "ready", metrics,

@@ -14,6 +14,8 @@ export interface ExtensionTrafficPeriod {
   /** 扩展只记录上下行合计，不虚构方向拆分。 */
   used?: number;
   start: number;
+  end?: number;
+  mode?: "monthly" | "fixed_days";
   partial: boolean;
   reason?: string;
   canReadSnapshots: boolean;
@@ -43,19 +45,25 @@ export function readExtensionTrafficPeriod(metadata: Row, now = Date.now()): Ext
     return { start, partial: false, canReadSnapshots: false, reason: "流量周期已过期，等待重置 Worker 更新" };
   }
 
+  const activeCycle = start > 0
+    ? {
+        mode: (period === "monthly" ? "monthly" : "fixed_days") as "monthly" | "fixed_days",
+        end: start + duration,
+      }
+    : undefined;
   const rawUsed = metadata.metadata_traffic_used;
   const used = number(rawUsed);
   if (rawUsed != null && rawUsed !== "" && (!Number.isSafeInteger(used) || used < 0)) {
-    return { start, partial: false, canReadSnapshots: false, reason: "流量扩展返回了无效的周期用量" };
+    return { start, ...activeCycle, partial: false, canReadSnapshots: false, reason: "流量扩展返回了无效的周期用量" };
   }
   if (Number.isSafeInteger(used) && used >= 0) {
     return {
-      used, start, partial: start <= 0, canReadSnapshots: false,
+      used, start, ...activeCycle, partial: start <= 0, canReadSnapshots: false,
       ...(start <= 0 ? { reason: "显示扩展已发布用量，周期起点尚未确认" } : {}),
     };
   }
   return {
-    start, partial: false, canReadSnapshots: start > 0,
+    start, ...activeCycle, partial: false, canReadSnapshots: start > 0,
     reason: start > 0 ? "等待流量扩展发布周期用量" : "等待流量扩展初始化周期",
   };
 }

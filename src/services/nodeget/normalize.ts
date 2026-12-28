@@ -131,6 +131,7 @@ export function metricsFromData(dynamic: Row): NodeMetricSnapshot {
     netUp: number(dynamic.transmit_speed, 0), netDown: number(dynamic.receive_speed, 0),
     trafficUp: number(dynamic.total_transmitted), trafficDown: number(dynamic.total_received),
     cycleUp: null, cycleDown: null, cycleUsed: null,
+    trafficCycleMode: null, trafficCycleStart: null, trafficCycleEnd: null, trafficCalibrated: false,
     uptime: number(dynamic.uptime, 0),
     load1: number(dynamic.load_one, 0), load5: number(dynamic.load_five, 0), load15: number(dynamic.load_fifteen, 0),
     process: number(dynamic.process_count, 0),

@@ -12,7 +12,7 @@ import {
   formatBytes,
   formatUptimeDays,
 } from "@/utils/format";
-import { resolveTrafficUsage } from "@/utils/traffic";
+import { resolveTrafficCycleDisplay, resolveTrafficUsage } from "@/utils/traffic";
 import { InstancePanel } from "./InstancePanel";
 
 // Intl.DateTimeFormat 构造开销大，复用一个实例，别每次 metrics 更新都重建
@@ -52,6 +52,8 @@ export function InstanceDetails({
   const uptime = formatUptimeDays(metrics.uptime);
   const hasDirectionalCycle = metrics.cycleUp != null && metrics.cycleDown != null;
   const hasCycle = metrics.cycleUsed != null || hasDirectionalCycle;
+  const hasServerLedger =
+    metrics.trafficCycleMode != null && metrics.trafficCycleMode !== "agent";
   const cycleUp = metrics.cycleUp ?? metrics.trafficUp;
   const cycleDown = metrics.cycleDown ?? metrics.trafficDown;
   // 与首页使用同一周期用量；扩展仅提供总量时不编造上下行拆分。
@@ -62,6 +64,16 @@ export function InstanceDetails({
     meta.traffic_limit,
     metrics.cycleUsed,
   );
+  const cycleDisplay = trafficUsage.unlimited
+    ? null
+    : resolveTrafficCycleDisplay(
+        {
+          mode: metrics.trafficCycleMode,
+          cycleStart: metrics.trafficCycleStart,
+          cycleEnd: metrics.trafficCycleEnd,
+        },
+        now,
+      );
   const lastUpdated =
     metrics.updatedAt > 0 ? TIME_FORMATTER.format(metrics.updatedAt) : "—";
   const trimmedName = meta.name?.trim();
@@ -149,11 +161,15 @@ export function InstanceDetails({
             value={formatTodayPeakValue(todayStat, trafficQuery.isPending)}
           />
           <div className="instance-info-item is-stack">
-            <span className="instance-info-label">{hasCycle ? "周期流量" : "总流量"}</span>
             <div className="instance-info-traffic">
-              <span className="instance-info-value">{hasCycle && !hasDirectionalCycle
-                ? `合计 ${formatBytes(trafficUsage.used)}（上行＋下行）`
-                : `↑ ${formatBytes(cycleUp)} · ↓ ${formatBytes(cycleDown)}`}</span>
+              <div className="instance-info-traffic-head">
+                <span className="instance-info-label">
+                  {hasCycle || hasServerLedger ? "周期流量" : "总流量"}
+                </span>
+                <span className="instance-info-value">{hasCycle && !hasDirectionalCycle
+                  ? `合计 ${formatBytes(trafficUsage.used)}（上行＋下行）`
+                  : `↑ ${formatBytes(cycleUp)} · ↓ ${formatBytes(cycleDown)}`}</span>
+              </div>
               <div
                 className={`instance-progress-track${trafficUsage.unlimited ? " is-unlimited" : ""}`}
                 aria-hidden
@@ -165,12 +181,28 @@ export function InstanceDetails({
                   />
                 )}
               </div>
-              <span className="instance-info-note">
-                {trafficUsage.unlimited
-                  ? `${formatBytes(trafficUsage.used)} / ∞`
-                  : hasCycle ? `${formatBytes(trafficUsage.used)} / ${formatBytes(trafficUsage.limit)}` : `${metrics.cycleReason || "暂无周期数据"} / ${formatBytes(trafficUsage.limit)}`}
-              </span>
-              {metrics.cyclePartial && <span className="instance-info-note">{metrics.cycleReason || "周期数据未覆盖完整时段，实际用量可能更高。"}</span>}
+              <div
+                className="instance-info-traffic-foot"
+                title={cycleDisplay?.summary ?? undefined}
+              >
+                <span className="instance-info-note">
+                  {trafficUsage.unlimited
+                    ? `${formatBytes(trafficUsage.used)} / ∞`
+                    : hasCycle
+                      ? `${formatBytes(trafficUsage.used)} / ${formatBytes(trafficUsage.limit)}`
+                      : `${metrics.cycleReason || "暂无周期数据"} / ${formatBytes(trafficUsage.limit)}`}
+                </span>
+                {cycleDisplay?.inlineLabel && (
+                  <span className="instance-info-note instance-info-cycle-note">
+                    {cycleDisplay.inlineLabel}
+                  </span>
+                )}
+              </div>
+              {metrics.cyclePartial && (
+                <span className="instance-info-note">
+                  {metrics.cycleReason || "周期数据未覆盖完整时段，实际用量可能更高。"}
+                </span>
+              )}
               {hasCycle && (
                 <span className="instance-info-note">
                   开机累计：↑ {formatBytes(metrics.trafficUp)} · ↓ {formatBytes(metrics.trafficDown)}

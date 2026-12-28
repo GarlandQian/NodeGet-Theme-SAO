@@ -25,6 +25,7 @@ import { HOMEPAGE_MULTI_PING_MIN_COUNT } from "@/utils/pingTasks";
 import {
   buildTrafficQuotaSegmentColors,
   speedRateColor,
+  speedRateTextColor,
   trafficQuotaSegmentColor,
 } from "@/utils/metricTone";
 import { Flag } from "@/components/ui/Flag";
@@ -62,10 +63,12 @@ export const NodeCard = memo(function NodeCard({
   showTodayTraffic?: boolean;
 }) {
   const { resolvedAppearance } = usePreferences();
-  // 自定义配色改动时 version 自增，拼进 redrawKey 让 canvas 进度条即时重画（含离线静态卡）。
-  const colorsVersion = useMetricColorsVersion();
-  const redrawKey = `${resolvedAppearance}:${colorsVersion}`;
   const themeSettings = useThemeSettings();
+  // 自定义配色改动时 version 自增，拼进 redrawKey 让 canvas 进度条即时重画（含离线静态卡与丢包柱）。
+  const colorsVersion = useMetricColorsVersion();
+  const metricSignature = `${themeSettings.metricColors.cpu}:${themeSettings.metricColors.memory}:${themeSettings.metricColors.disk}:${themeSettings.metricColors.load}:${themeSettings.metricColors.trafficUp}:${themeSettings.metricColors.trafficDown}`;
+  const lossSignature = `${themeSettings.pingLossColors.zero}:${themeSettings.pingLossColors.loss ?? themeSettings.pingLossColors.low ?? ""}:${themeSettings.enablePingLossHatch}`;
+  const redrawKey = `${resolvedAppearance}:${colorsVersion}:${metricSignature}:${lossSignature}`;
   const trafficSegmentColors = useMemo(
     () => buildTrafficQuotaSegmentColors(themeSettings.trafficSpectrumColors),
     [themeSettings.trafficSpectrumColors],
@@ -99,8 +102,6 @@ export const NodeCard = memo(function NodeCard({
     expireColor,
     uptime,
     renewalPrice,
-    latencyColor,
-    lossColor,
     loadFraction,
     upRate,
     downRate,
@@ -151,6 +152,8 @@ export const NodeCard = memo(function NodeCard({
                 remainingLabel={traffic.remainingLabel}
                 detail={traffic.detail}
                 typeLabel={traffic.typeLabel}
+                cycleCompactText={traffic.cycle?.compactText ?? null}
+                cycleSummary={traffic.cycle?.summary ?? null}
                 segmentColors={trafficSegmentColors}
               />
 
@@ -160,13 +163,13 @@ export const NodeCard = memo(function NodeCard({
                     icon={<Network size={13} strokeWidth={2} />}
                     label="TCP 连接"
                     value={node.connectionsTcp.toLocaleString()}
-                    color="var(--progress-network)"
+                    color="var(--text-primary)"
                   />
                   <FooterStat
                     icon={<Network size={13} strokeWidth={2} />}
                     label="UDP 连接"
                     value={node.connectionsUdp.toLocaleString()}
-                    color="var(--progress-network)"
+                    color="var(--text-primary)"
                   />
                 </div>
               )}
@@ -198,8 +201,6 @@ export const NodeCard = memo(function NodeCard({
               shouldRenderPingBars={shouldRenderPingBars}
               pingLoading={pingLoading}
               pingError={pingError}
-              latencyColor={latencyColor}
-              lossColor={lossColor}
             />
           )}
         </div>
@@ -241,6 +242,8 @@ export const NodeCard = memo(function NodeCard({
             remainingLabel={traffic.remainingLabel}
             detail={traffic.detail}
             typeLabel={traffic.typeLabel}
+            cycleCompactText={traffic.cycle?.compactText ?? null}
+            cycleSummary={traffic.cycle?.summary ?? null}
             segmentColors={trafficSegmentColors}
           />
 
@@ -250,13 +253,13 @@ export const NodeCard = memo(function NodeCard({
                 icon={<Network size={13} strokeWidth={2} />}
                 label="TCP 连接"
                 value={node.connectionsTcp.toLocaleString()}
-                color="var(--progress-network)"
+                color="var(--text-primary)"
               />
               <FooterStat
                 icon={<Network size={13} strokeWidth={2} />}
                 label="UDP 连接"
                 value={node.connectionsUdp.toLocaleString()}
-                color="var(--progress-network)"
+                color="var(--text-primary)"
               />
             </div>
           )}
@@ -276,8 +279,6 @@ export const NodeCard = memo(function NodeCard({
               shouldRenderPingBars={shouldRenderPingBars}
               pingLoading={pingLoading}
               pingError={pingError}
-              latencyColor={latencyColor}
-              lossColor={lossColor}
             />
           )}
         </div>
@@ -354,6 +355,7 @@ function NodeMetricSection({
   loadFraction: number;
   redrawKey: string;
 }) {
+  const { metricColors } = useThemeSettings();
   return (
     <div className="card-metric-section server-metric-grid">
       <MetricBar
@@ -364,7 +366,7 @@ function NodeMetricSection({
         detailText={`${node.cpu_cores || 0} 核`}
         fraction={node.cpuPct / 100}
         redrawKey={redrawKey}
-        paint="var(--progress-cpu)"
+        paint={metricColors.cpu}
       />
       <MetricBar
         icon={<MemoryStick size={13} strokeWidth={2} />}
@@ -374,7 +376,7 @@ function NodeMetricSection({
         detailText={`${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`}
         fraction={node.ramPct / 100}
         redrawKey={redrawKey}
-        paint="var(--progress-memory)"
+        paint={metricColors.memory}
       />
       <MetricBar
         icon={<HardDrive size={13} strokeWidth={2} />}
@@ -384,7 +386,7 @@ function NodeMetricSection({
         detailText={`${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`}
         fraction={node.diskPct / 100}
         redrawKey={redrawKey}
-        paint="var(--progress-disk)"
+        paint={metricColors.disk}
       />
       <MetricBar
         icon={<Gauge size={13} strokeWidth={2} />}
@@ -392,7 +394,7 @@ function NodeMetricSection({
         valueText={node.load1.toFixed(2)}
         fraction={loadFraction}
         redrawKey={redrawKey}
-        paint="var(--progress-load)"
+        paint={metricColors.load}
       />
     </div>
   );
@@ -413,6 +415,7 @@ function NodeTrafficSection({
   isOnline: boolean;
   redrawKey: string;
 }) {
+  const { metricColors } = useThemeSettings();
   return (
     <div className="card-metric-section server-traffic-section">
       <TrafficStat
@@ -424,7 +427,8 @@ function NodeTrafficSection({
         live={isOnline}
         active={node.netUp > 0}
         redrawKey={redrawKey}
-        color="var(--traffic-up)"
+        dotColor={speedRateColor(upRate.unit, metricColors)}
+        valueColor={speedRateTextColor(upRate.unit, metricColors)}
         icon={<ArrowUp size={15} strokeWidth={2.4} />}
       />
       <TrafficStat
@@ -436,7 +440,8 @@ function NodeTrafficSection({
         live={isOnline}
         active={node.netDown > 0}
         redrawKey={redrawKey}
-        color="var(--traffic-down)"
+        dotColor={speedRateColor(downRate.unit, metricColors)}
+        valueColor={speedRateTextColor(downRate.unit, metricColors)}
         icon={<ArrowDown size={15} strokeWidth={2.4} />}
       />
     </div>
@@ -469,7 +474,7 @@ function trafficQuotaLitCount(fraction: number) {
   return count;
 }
 
-// 流量阈值行:label + 剩余量(剩余量用中性色,不抢眼)、同行的 used / limit(弱化),
+// 流量阈值行:左侧为「流量 + 可选周期重置倒计时」,右侧为 used / limit(剩余量收进悬停提示),
 // 下面是 18 个独立 segment。每个 segment 按它的绝对位置上色(绿→黄→红,见 trafficQuotaSegmentColor
 // / 上面预算好的色数组),只要 used fraction 到达就点亮,否则用中性轨道色 —— 于是点亮区段呈现整条
 // 渐变,前沿就能看出离用满还有多远。memo + litCount:父卡片每 tick 重渲染,但只要点亮段数与文案没变
@@ -479,26 +484,39 @@ const NodeTrafficQuota = memo(function NodeTrafficQuota({
   remainingLabel,
   detail,
   typeLabel,
+  cycleCompactText,
+  cycleSummary,
   segmentColors,
 }: {
   litCount: number;
   remainingLabel: string;
   detail: string;
   typeLabel: string;
+  cycleCompactText?: string | null;
+  cycleSummary?: string | null;
   segmentColors?: string[];
 }) {
   const colors = segmentColors ?? TRAFFIC_QUOTA_SEGMENT_COLORS;
+  const quotaTitle = [
+    `流量 · ${typeLabel}`,
+    `剩余 ${remainingLabel}`,
+    cycleSummary,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div
       className="card-metric-section traffic-quota"
-      title={`流量阈值 · ${typeLabel}`}
+      title={quotaTitle}
     >
       <div className="traffic-quota-head">
         <span className="traffic-quota-label">
           <Database size={13} strokeWidth={2} />
-          <span>剩余流量</span>
-          <strong className="traffic-quota-remain">{remainingLabel}</strong>
+          <span>流量</span>
+          {cycleCompactText && (
+            <span className="traffic-quota-cycle">{cycleCompactText}</span>
+          )}
         </span>
         <span className="traffic-quota-usage">{detail}</span>
       </div>
@@ -530,8 +548,6 @@ const NodeHealthSection = memo(function NodeHealthSection({
   shouldRenderPingBars,
   pingLoading,
   pingError,
-  latencyColor,
-  lossColor,
 }: {
   ping: PingOverviewItem;
   pingBuckets: PingOverviewBucket[];
@@ -540,8 +556,6 @@ const NodeHealthSection = memo(function NodeHealthSection({
   shouldRenderPingBars: boolean;
   pingLoading: boolean;
   pingError: boolean;
-  latencyColor: string;
-  lossColor: string;
 }) {
   const [hoveredLatencyIndex, setHoveredLatencyIndex] = useState<number | null>(null);
   const [hoveredLossIndex, setHoveredLossIndex] = useState<number | null>(null);
@@ -580,9 +594,9 @@ const NodeHealthSection = memo(function NodeHealthSection({
             <span>延迟</span>
             <PingDataNotice issue={ping.dataIssue} />
           </div>
+          {/* 架构设计规范：网络延迟与丢包数值文本严格统一使用中性次级色（var(--text-secondary)），与左侧标签保持一致。状态与严重度完全由下方的光柱表达，严禁在数值文本上染色。 */}
           <span
             className="server-health-value tabular"
-            style={{ color: latencyColor }}
             title={
               pingError && ping.lastValue != null
                 ? "首页 Ping 刷新失败，显示上次数据"
@@ -626,7 +640,6 @@ const NodeHealthSection = memo(function NodeHealthSection({
           </div>
           <span
             className="server-health-value tabular"
-            style={{ color: lossColor }}
             title={
               pingError && ping.loss != null
                 ? "首页 Ping 刷新失败，显示上次数据"
@@ -778,7 +791,7 @@ function NodeCardFooter({
           label="在线"
           value={uptime.value}
           unit={uptime.unit}
-          color="var(--progress-cpu)"
+          color="var(--card-tone-accent)"
         />
         <FooterStat
           icon={<Calendar size={13} strokeWidth={2} />}
@@ -817,7 +830,8 @@ function TrafficStat({
   live,
   active,
   redrawKey,
-  color,
+  dotColor,
+  valueColor,
   icon,
 }: {
   direction: "下行" | "上行";
@@ -828,25 +842,25 @@ function TrafficStat({
   live: boolean;
   active: boolean;
   redrawKey: string;
-  color: string;
+  dotColor: string;
+  valueColor: string;
   icon: ReactNode;
 }) {
-  // 按当前速率单位档取热力色:文字/圆点/实时点都随速度量级变色,图标仍用方向色(color)区分上下行。
-  const speedColor = speedRateColor(rate.unit);
+  // 图标与辅助标签保持中性弱化；数值承载克制的低彩度热力墨水，圆点与实时指示点承载原始速率热力色。
   return (
     <div className="traffic-stat">
       <div className="traffic-stat-head">
         <div className="traffic-stat-label">
-          <span style={{ color }}>{icon}</span>
-          <span style={{ color: speedColor }}>{direction}</span>
+          <span className="traffic-stat-icon">{icon}</span>
+          <span>{direction}</span>
         </div>
-        <span className="traffic-stat-value tabular" style={{ color: speedColor }}>
+        <span className="traffic-stat-value tabular" style={{ color: valueColor }}>
           {rate.value}
           <span className="traffic-stat-unit">{rate.unit}</span>
         </span>
       </div>
       <div className="traffic-stat-trend">
-        <TrafficDotStrip samples={samples} color={speedColor} redrawKey={redrawKey} />
+        <TrafficDotStrip samples={samples} color={dotColor} redrawKey={redrawKey} />
         <span
           className="traffic-stat-live"
           data-live={live ? "true" : "false"}
@@ -856,7 +870,7 @@ function TrafficStat({
           <span
             className="traffic-stat-live-dot"
             style={{
-              background: speedColor,
+              background: dotColor,
             }}
           />
           {live && <span>{active ? "实时" : "空闲"}</span>}
@@ -864,7 +878,7 @@ function TrafficStat({
       </div>
       <div className="traffic-stat-foot">
         <div className="traffic-stat-total-label">
-          <GlobeArrow direction={totalLabel} color={color} />
+          <GlobeArrow direction={totalLabel} />
           <span>{totalLabel}</span>
         </div>
         <span className="tabular">{total}</span>
@@ -929,19 +943,16 @@ function TrafficDotStrip({
 
 function GlobeArrow({
   direction,
-  color,
 }: {
   direction: "入站" | "出站";
-  color: string;
 }) {
   const isInbound = direction === "入站";
   return (
     <span
-      className="relative inline-flex items-center justify-center"
+      className="traffic-stat-icon relative inline-flex items-center justify-center"
       style={{
         width: 18,
         height: 18,
-        color,
       }}
       aria-hidden
     >
